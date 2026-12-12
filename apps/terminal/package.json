@@ -1,0 +1,57 @@
+{
+  "name": "@relay/terminal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Relay terminal client for a local T3 Code server",
+  "license": "UNLICENSED",
+  "type": "module",
+  "bin": {
+    "relay": "dist/relay.mjs"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "t3": {
+    "repository": "https://github.com/pingdotgg/t3code",
+    "tag": "v0.1.15",
+    "commit": "4a68c84103da3859d8b363a009216590b1b795ed",
+    "paths": [
+      "packages",
+      "LICENSE",
+      "TRADEMARK.md"
+    ]
+  },
+  "scripts": {
+    "bootstrap": "node scripts/bootstrap.mjs",
+    "source": "node scripts/source.mjs",
+    "link": "node scripts/link.mjs",
+    "dev": "node --import tsx src/main.tsx",
+    "test": "node --import tsx --test \"test/**/*.test.ts\"",
+    "test:a": "node --import tsx --test \"test/A-*.test.ts\"",
+    "typecheck": "node scripts/typecheck.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0",
+    "effect": "4.2.0",
+    "gt-i18n": "2.0.0-samsara.15",
+    "ink": "8.0.0",
+    "react": "19.3.0",
+    "string-width": "8.3.0",
+    "t3": "0.1.15",
+    "wrap-ansi": "10.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.4",
+    "@types/react": "19.3.3",
+    "esbuild": "0.28.2",
+    "fast-check": "4.11.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  },
+  "files": [
+    "dist",
+    "NOTICE.md"
+  ]
+}

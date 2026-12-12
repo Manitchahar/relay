@@ -1,0 +1,5 @@
+# Disposable upstream source cache and generated output
+node_modules/
+.t3src/
+dist/
+*.tsbuildinfo

@@ -1,0 +1,61 @@
+name: CI
+
+# macOS minutes cost 10x on a private repository, so it runs on pull requests, on demand,
+# and for pushes whose commit message contains [mac].
+on:
+  push:
+    paths: ["apps/terminal/**", ".github/workflows/ci.yml"]
+  pull_request:
+    paths: ["apps/terminal/**", ".github/workflows/ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((github.event_name != 'push' || contains(github.event.head_commit.message, '[mac]')) && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/terminal
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ">=24.15.0 <25"
+          cache: npm
+          cache-dependency-path: apps/terminal/package-lock.json
+      - run: npm ci
+      - run: npm run bootstrap
+      - run: npm run typecheck
+      - run: npm run build # before the tests: some of them run the built file
+      # Linux finds T3's launcher on PATH; on Windows the live server test needs the downloaded program.
+      - name: Download the T3 server for the live test
+        if: runner.os == 'Windows'
+        run: |
+          npx --no-install t3 --version
+          test -f "$(cygpath "$USERPROFILE")/.t3/runtime/versions/0.1.15/t3.exe"
+      - run: npm test
+      - name: Install the packed build and run --help
+        run: |
+          npm pack ./dist --pack-destination "$RUNNER_TEMP"
+          npm install -g --prefix "$RUNNER_TEMP/prefix" "$RUNNER_TEMP"/relay-terminal-*.tgz
+          if [ "$RUNNER_OS" = Windows ]; then RELAY="$RUNNER_TEMP/prefix/relay.cmd"; else RELAY="$RUNNER_TEMP/prefix/bin/relay"; fi
+          "$RELAY" --help | grep "Usage:"
+      - name: Demo in a real terminal
+        if: runner.os != 'Windows'
+        run: python3 scripts/smoke-pty.py "$RUNNER_TEMP/prefix/bin/relay" --demo
+      - name: First run with the T3 download in a real terminal
+        if: runner.os != 'Windows'
+        run: python3 scripts/smoke-pty.py "$RUNNER_TEMP/prefix/bin/relay" --ephemeral
