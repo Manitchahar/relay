@@ -7,7 +7,9 @@ import { appDir } from "./lib.mjs";
 
 const strictUpstream = process.argv.includes("--strict-upstream");
 const tsc = join(appDir, "node_modules", "typescript", "bin", "tsc");
-const result = spawnSync(process.execPath, [tsc, "-p", appDir, "--pretty", "false"], { cwd: appDir, encoding: "utf8", maxBuffer: 64 << 20 });
+// Unchanged files, mostly the linked upstream sources, reuse their last result. tsc still prints every diagnostic.
+const state = join(appDir, "typecheck.tsbuildinfo");
+const result = spawnSync(process.execPath, [tsc, "-p", appDir, "--pretty", "false", "--incremental", "--tsBuildInfoFile", state], { cwd: appDir, encoding: "utf8", maxBuffer: 64 << 20 });
 if (result.error) throw result.error;
 
 // Group continuation lines (indented) with the diagnostic they belong to.
