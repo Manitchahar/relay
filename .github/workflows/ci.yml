@@ -4,6 +4,7 @@ name: CI
 # and for pushes whose commit message contains [mac].
 on:
   push:
+    branches: [relay-terminal] # a branch with a pull request would otherwise run twice for one commit
     paths: ["apps/terminal/**", ".github/workflows/ci.yml"]
   pull_request:
     paths: ["apps/terminal/**", ".github/workflows/ci.yml"]
