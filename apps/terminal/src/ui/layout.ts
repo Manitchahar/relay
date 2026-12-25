@@ -30,6 +30,8 @@ export interface TranscriptVisualRow {
 
 const MAX_BUFFER_ROWS = 2000;
 const MAX_LINE_CACHE = 4096;
+// A streaming reply adds a longer key on every update, so the entry cap alone does not bound memory.
+const MAX_LINE_CACHE_CHARS = 1_000_000;
 
 type CachedRowTemplate = Omit<TranscriptVisualRow, "key">;
 
@@ -45,6 +47,17 @@ interface LineWeakCacheEntry {
 
 const lineObjCache = new WeakMap<Line, LineWeakCacheEntry>();
 const lineTextCache = new Map<string, readonly CachedRowTemplate[]>();
+let lineCacheChars = 0;
+
+function dropOldestLine(): void {
+  const oldestKey = lineTextCache.keys().next().value;
+  if (oldestKey === undefined) return;
+  lineTextCache.delete(oldestKey);
+  lineCacheChars -= oldestKey.length;
+}
+
+/** Sizes of the line cache, for tests. */
+export const lineCacheStats = (): { entries: number; chars: number } => ({ entries: lineTextCache.size, chars: lineCacheChars });
 
 /**
  * Compute responsive frame row and column budgets.
@@ -343,10 +356,11 @@ function getCachedLineRows(
   } else {
     rows = freezeRowTemplates(computeLineRows(line, width, compact, noColor));
     if (lineTextCache.size >= MAX_LINE_CACHE) {
-      const oldestKey = lineTextCache.keys().next().value;
-      if (oldestKey !== undefined) lineTextCache.delete(oldestKey);
+      dropOldestLine();
     }
     lineTextCache.set(contentKey, rows);
+    lineCacheChars += contentKey.length;
+    while (lineCacheChars > MAX_LINE_CACHE_CHARS && lineTextCache.size > 1) dropOldestLine();
   }
 
   lineObjCache.set(line, {

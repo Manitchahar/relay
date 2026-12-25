@@ -78,7 +78,20 @@ const ASCII_PUNCT_RE = /^[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]$/;
 const HTTP_URL_RE = /^https?:\/\/\S+$/i;
 
 const MAX_AST_CACHE = 1024;
+// Bounds memory while a long reply streams: each update is a new, longer key.
+const MAX_AST_CACHE_CHARS = 1_000_000;
 const astCache = new Map<string, readonly BlockNode[]>();
+let astCacheChars = 0;
+
+function dropOldestAst(): void {
+  const oldestKey = astCache.keys().next().value;
+  if (oldestKey === undefined) return;
+  astCache.delete(oldestKey);
+  astCacheChars -= oldestKey.length;
+}
+
+/** Sizes of the parsed-Markdown cache, for tests. */
+export const astCacheStats = (): { entries: number; chars: number } => ({ entries: astCache.size, chars: astCacheChars });
 
 const MAX_GLYPH_WIDTH_CACHE = 4096;
 const glyphWidthCache = new Map<string, number>();
@@ -875,11 +888,10 @@ function getAst(cleanText: string): readonly BlockNode[] {
   const cached = astCache.get(cleanText);
   if (cached) return cached;
   const parsed = parseBlocks(cleanText.split("\n"));
-  if (astCache.size >= MAX_AST_CACHE) {
-    const firstKey = astCache.keys().next().value;
-    if (firstKey !== undefined) astCache.delete(firstKey);
-  }
+  if (astCache.size >= MAX_AST_CACHE) dropOldestAst();
   astCache.set(cleanText, parsed);
+  astCacheChars += cleanText.length;
+  while (astCacheChars > MAX_AST_CACHE_CHARS && astCache.size > 1) dropOldestAst();
   return parsed;
 }
 
