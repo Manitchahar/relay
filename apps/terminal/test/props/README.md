@@ -37,7 +37,9 @@ the real code and compared, otherwise the status is `TESTED` at most.
   stays green and the bug stays visible.
 - Keep one file under about 20 seconds on a laptop.
 
-`node scripts/mutants.mjs` puts every stored bug back and runs its own test (about 20 minutes). `mutants.test.ts`
+`node scripts/mutants.mjs` puts every stored bug back and runs its own test. It first checks once per test file that
+the unmodified code passes. Add `--isolated` to check that again before every bug, with only that bug's tests; use it
+for a final proof or after changing a test file. `mutants.test.ts`
 checks on every test run that each stored bug still fits the source; when it fails, move the bug to the new code.
 
 Tools: `support.ts` (fast-check runner; `RELAY_PROP_RUNS`, `RELAY_PROP_SEED`, `RELAY_PROP_PATH`) and `model.ts`
