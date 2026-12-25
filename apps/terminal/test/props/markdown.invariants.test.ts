@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { words } from "./model.ts";
 import type { Line } from "../../src/api.ts";
-import { buildTranscriptRows } from "../../src/ui/layout.ts";
-import { renderMarkdown } from "../../src/ui/markdown.ts";
+import { buildTranscriptRows, lineCacheStats } from "../../src/ui/layout.ts";
+import { astCacheStats, renderMarkdown } from "../../src/ui/markdown.ts";
 import { displayWidth } from "../../src/ui/text.ts";
 
 // Invariants for src/ui/markdown.ts and its row cache in src/ui/layout.ts.
@@ -594,6 +594,28 @@ test("I-markdown-20: line and glyph caches stay correct past their caps (behavio
     assert.equal(out, ch, `glyph ${i} changed after glyph-cache pressure`);
   }
   assert.equal(joinedRows(String.fromCodePoint(0x4e00), 10), String.fromCodePoint(0x4e00));
+});
+
+test("I-markdown-20: a long streamed reply keeps both text caches within their size budget, and rows stay correct", () => {
+  const BUDGET = 1_000_000;
+  const text = Array.from({ length: 700 }, (_, i) => `word${i} **bold${i}** \`code${i}\``).join(" ");
+  const draw = (value: string) => buildTranscriptRows([{ role: "assistant", text: value }], 100, { compact: false });
+  const early = text.slice(0, 500);
+  const earlyRows = draw(early);
+  let added = 0;
+  for (let end = 50; end <= text.length; end += 50) {
+    draw(text.slice(0, end));
+    added += end;
+    for (const stats of [lineCacheStats(), astCacheStats()]) assert.ok(stats.chars <= BUDGET, `cache holds ${stats.chars} characters`);
+  }
+  assert.ok(added > 3 * BUDGET, "the reply must be long enough to need eviction");
+  const again = draw(early);
+  assert.notEqual(again[0]!.spans, earlyRows[0]!.spans, "old prefixes must have been dropped");
+  assert.deepEqual(again, earlyRows);
+  // One text over the budget is still drawn and cached; it only pushes out everything else.
+  const huge = "x ".repeat(BUDGET);
+  assert.equal(draw(huge)[0]!.spans, draw(huge)[0]!.spans);
+  assert.equal(lineCacheStats().entries, 1);
 });
 
 test("I-markdown-21: crafted separator/NUL/length-prefix label+text pairs never collide in the layout cache key", () => {
