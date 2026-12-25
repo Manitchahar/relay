@@ -709,16 +709,30 @@ function listed(threads: readonly OrchestrationV2ThreadShell[], openId: string |
     .sort((a, b) => order.get(a.id)! - order.get(b.id)!);
 }
 
+// Every streamed text update describes the whole snapshot again, but the shell reducer keeps the same
+// threads array until a thread really changes. So the sorted rows are kept for that array.
+const threadRowsCache = new WeakMap<readonly OrchestrationV2ThreadShell[], { openId: string | undefined; rows: readonly Thread[] }>();
+
+function threadRows(threads: readonly OrchestrationV2ThreadShell[], openId: string | undefined): Thread[] {
+  let hit = threadRowsCache.get(threads);
+  if (!hit || hit.openId !== openId) {
+    const rows = listed(threads, openId).map((t) => ({
+      id: t.id, projectId: t.projectId, title: threadTitle(t),
+      status: t.pendingRuntimeRequest ? `${t.status} · request` : t.status,
+    }));
+    hit = { openId, rows };
+    threadRowsCache.set(threads, hit);
+  }
+  return hit.rows.map((row) => ({ ...row })); // callers own their rows
+}
+
 export function describe(snapshot: Snapshot, now = Date.now()): Data {
   const providers = snapshot.config?.providers ?? [];
   const shell = snapshot.shell;
   const p = snapshot.projection;
   const projects: Project[] = (shell?.projects ?? []).map((x) => ({ id: x.id, title: clean(x.title), path: x.workspaceRoot }));
   const shellThread: OrchestrationV2ThreadShell | undefined = p ? shell?.threads.find((t) => t.id === p.thread.id) : undefined;
-  const threads: Thread[] = listed(shell?.threads ?? [], p?.thread.id).map((t) => ({
-    id: t.id, projectId: t.projectId, title: threadTitle(t),
-    status: t.pendingRuntimeRequest ? `${t.status} · request` : t.status,
-  }));
+  const threads: Thread[] = threadRows(shell?.threads ?? [], p?.thread.id);
   // The open thread is listed even when no shell snapshot has landed (or it omits this thread):
   // synthesize its row from the projection, first, until the shell catches up.
   if (p && !shellThread) {

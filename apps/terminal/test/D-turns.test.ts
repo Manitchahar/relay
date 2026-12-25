@@ -47,6 +47,34 @@ function withProjection(s: Snapshot, edit: (p: OrchestrationV2ThreadProjection) 
   return { ...s, projection: edit(s.projection!) };
 }
 
+// --- thread rows -------------------------------------------------------------
+
+test("thread rows are reused for an unchanged shell, and never stale or shared", async () => {
+  const d = await demo();
+  try {
+    const shell = d.snap.shell!;
+    const openId = d.snap.projection!.thread.id;
+    const uncached = (s: Snapshot) => describe({ ...s, shell: { ...s.shell!, threads: [...s.shell!.threads] } }).threads;
+    const first = describe(d.snap).threads;
+    assert.deepEqual(first, uncached(d.snap));
+
+    // A caller that changes its rows must not change the next answer.
+    first[0]!.title = "changed by a caller";
+    first.pop();
+    assert.deepEqual(describe(d.snap).threads, uncached(d.snap));
+
+    // The same array with another open thread, and a new array with a renamed thread.
+    const archived = { ...shell, threads: shell.threads.map((t) => ({ ...t, archivedAt: t.updatedAt })) };
+    const open: Snapshot = { ...d.snap, shell: archived };
+    const { projection: _, ...closed } = open;
+    assert.deepEqual(describe(open).threads.map((t) => t.id), [openId]);
+    assert.deepEqual(describe(closed).threads, []);
+    assert.deepEqual(describe(open).threads.map((t) => t.id), [openId]);
+    const renamed: Snapshot = { ...d.snap, shell: { ...shell, threads: shell.threads.map((t) => ({ ...t, title: "renamed" })) } };
+    assert.ok(describe(renamed).threads.every((t) => t.title.startsWith("renamed")));
+  } finally { await d.close(); }
+});
+
 // --- localAction -------------------------------------------------------------
 
 test("colon commands are Relay-local; unknown ones are unsupported and never sent", () => {
